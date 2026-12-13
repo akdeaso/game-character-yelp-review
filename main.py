@@ -1,61 +1,36 @@
 #!/usr/bin/env python3
-"""Your Game Character's One-Line Yelp Review of How You Play.
+"""Emit the one-line Yelp review entry for this bounty."""
+import os, sys, unicodedata
+from pathlib import Path
 
-Writes one Yelp-style line, in the voice of a game character rating the
-player who controls them, to $MAKEFUN_OUTPUT_DIR/entry.txt (fallback
-/output/entry.txt). Python standard library only.
-"""
-
-import os
-import sys
-
-TEXT = (
-    "\u2605\u2605\u2605\u2605\u2606 He paused the invasion to pet all 63 "
-    "dogs in the capital, then photographed the 64th. Withholding one "
-    "star for the fallen city; morale has never been higher."
+REVIEW = ("★★★★☆ He paused the invasion to pet all 63 dogs in the capital, "
+    "then photographed the 64th. Withholding one star for the fallen city; "
+    "morale has never been higher."
 )
 
-MAX_CHARS = 199
-
-FORBIDDEN = (
-    tuple(chr(c) for c in range(0x00, 0x20))
-    + ("\u007f", "\u0085", "\u2028", "\u2029")
-)
-
-
-def validate(text):
-    if not text or text.strip() == "":
-        raise ValueError("entry text is empty or only whitespace")
-    for ch in text:
-        if ch in FORBIDDEN:
-            raise ValueError(
-                "entry text contains forbidden character U+%04X" % ord(ch)
-            )
+def validate(text: str) -> str:
+    if not text.strip() or text != text.strip():
+        raise ValueError("review must be non-empty without edge whitespace")
     if "\n" in text or "\r" in text:
-        raise ValueError("entry must be a single line")
-    # The file holds the text plus one trailing newline, so the text
-    # itself must fit in MAX_CHARS - 1.
-    if len(text) > MAX_CHARS - 1:
-        raise ValueError(
-            "entry text is %d chars, over the %d limit"
-            % (len(text), MAX_CHARS - 1)
-        )
-    return True
+        raise ValueError("review must stay on a single line")
+    bad = [c for c in text if unicodedata.category(c) in {"Cc", "Cf", "Zl", "Zp"}]
+    if bad:
+        raise ValueError(f"forbidden character U+{ord(bad[0]):04X}")
+    if not 1 <= len(text) + 1 <= 199:
+        raise ValueError("file must hold between 1 and 199 characters")
+    return text
 
-
-def main():
-    validate(TEXT)
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        f.write(TEXT + "\n")
-    with open(path, "r", encoding="utf-8", newline="") as f:
-        written = f.read()
-    if written != TEXT + "\n":
-        raise ValueError("written entry does not match validated text")
-    if not 1 <= len(written) <= MAX_CHARS:
-        raise ValueError("written entry is outside the 1-199 char gate")
+def main() -> int:
+    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / "entry.txt"
+    try:
+        payload = validate(REVIEW) + "\n"
+    except ValueError as exc:
+        print(f"invalid entry: {exc}", file=sys.stderr)
+        return 1
+    target.write_text(payload, encoding="utf-8")
+    print(f"wrote {target} ({len(payload)} characters)")
     return 0
 
 
